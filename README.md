@@ -1,0 +1,40 @@
+# app-commons
+
+`com.lantz:app-commons` — what the small public apps (Music Maker, Poster Maker, Spot the
+Difference, Word Search, Bible) share, so they stop copying each other (cluster-build#49). Plain
+Java 27; Jackson and SLF4J come with it, the servlet API and Spring Web are the app's own
+(`compileOnly` here: every app is a Spring MVC app). A new app builds on this, not on a copy of
+another app.
+
+| Type | What it is |
+|---|---|
+| `Makers` | Who made each creation, with no sign-in: the browser's key (`X-Maker-Key`) is kept hashed in `<dir>/<id>.json` beside the name to show (`X-Maker-Name`). `claim`, `may` (its maker or the home network), `own` (its maker only), `admin`, `keyed`, `by`, `forget`, and `past` (what a maker gives up to stay within their limit). `Makers.Visitor` is who sent the current request |
+| `HomeNetwork` | `direct(request)`: no `X-Forwarded-For`, so not through the reverse proxy; `address(request)`: the address the proxy added (the last one), for limits |
+| `AddressLimiter` | So many times per address in a stretch of time, in memory. `allow(address)` |
+| `GuardedFetcher` | Downloads a visitor's link, to a file (`fetch`) or to memory (`bytes`): `http(s)` to public addresses only, every redirect checked (3 at most), a size limit and a timeout. `GuardedFetcher.Refused` carries a sentence for the page |
+| `ArtPainter` | The router's `POST /v1/images/art`: `paint(Picture.of(kind, prompt, width, height))`, with `.seed(n)` and `.from(bytes)` when needed; answers the PNG |
+| `Uploads` | Checks before decoding: `picture(bytes)` (is there a reader for it) and `pixels(bytes)` (width × height from the header alone) |
+| `Words` | `clean(text, max)`: one trimmed line, cut to a length |
+
+Test helpers come as test fixtures (`com.lantz.appcommons.testing`): `TestNet.LOOPBACK` (bind
+WireMock to 127.0.0.1) and `DirectExecutorService` (jobs run on the calling thread).
+
+```groovy
+implementation 'com.lantz:app-commons:1.0.0-SNAPSHOT'
+testImplementation testFixtures('com.lantz:app-commons:1.0.0-SNAPSHOT')
+```
+
+An app makes its own beans from these with its own settings (see `Shared` in Music Maker and
+Poster Maker) and keeps what is its own: the kinds and sizes of its pictures stay in its `ArtClient`.
+
+Not here yet: the pages' shared JavaScript (`escHtml`, the maker key) and the apps' `deploy.sh`.
+
+## Build
+
+```bash
+./gradlew check                # Spotless, PMD 7.29.0, tests, JaCoCo LINE+BRANCH >= 95%
+```
+
+PMD uses a copy of the apps' ruleset (build-logic's `lantz-pmd-ruleset.xml`), since this is the
+apps' code. Inside `cluster-build` the apps use this source directly; a lone clone of an app takes
+the snapshot from the Forgejo Maven registry.

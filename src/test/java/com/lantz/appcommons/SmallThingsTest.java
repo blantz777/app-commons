@@ -1,0 +1,151 @@
+package com.lantz.appcommons;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.lantz.appcommons.testing.DirectExecutorService;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.time.Duration;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+
+/** Words, HomeNetwork, AddressLimiter, Uploads and the test fixtures. */
+class SmallThingsTest {
+
+  @Test
+  void textBecomesOneTrimmedLineCutToLength() {
+    assertThat(Words.clean(null, 10)).isEmpty();
+    assertThat(Words.clean("  a \t\n b\u0000\u0001c  ", 10)).isEqualTo("a b c");
+    assertThat(Words.clean("abcdef", 3)).isEqualTo("abc");
+    assertThat(Words.clean("abc", 3)).isEqualTo("abc");
+    // A cut that ends on a space is trimmed again.
+    assertThat(Words.clean("ab cd", 3)).isEqualTo("ab");
+    assertThat(Words.clean("", 3)).isEmpty();
+  }
+
+  @Test
+  void aRequestWithoutTheProxysHeaderIsFromTheHomeNetwork() {
+    final MockHttpServletRequest direct = new MockHttpServletRequest();
+    direct.setRemoteAddr("10.0.0.5");
+    assertThat(HomeNetwork.direct(direct)).isTrue();
+    assertThat(HomeNetwork.address(direct)).isEqualTo("10.0.0.5");
+
+    final MockHttpServletRequest proxied = new MockHttpServletRequest();
+    proxied.setRemoteAddr("10.0.0.2");
+    proxied.addHeader(HomeNetwork.FORWARDED, "203.0.113.9");
+    assertThat(HomeNetwork.direct(proxied)).isFalse();
+    assertThat(HomeNetwork.address(proxied)).isEqualTo("203.0.113.9");
+  }
+
+  @Test
+  void theAddressIsTheOneTheProxyAddedNotTheClientsWord() {
+    final MockHttpServletRequest forged = new MockHttpServletRequest();
+    forged.setRemoteAddr("10.0.0.2");
+    forged.addHeader(HomeNetwork.FORWARDED, "1.2.3.4, 198.51.100.7 ");
+    assertThat(HomeNetwork.address(forged)).isEqualTo("198.51.100.7");
+
+    final MockHttpServletRequest empty = new MockHttpServletRequest();
+    empty.setRemoteAddr("10.0.0.2");
+    empty.addHeader(HomeNetwork.FORWARDED, "1.2.3.4, ");
+    assertThat(HomeNetwork.address(empty)).isEqualTo("10.0.0.2");
+    assertThat(HomeNetwork.direct(empty)).isFalse();
+  }
+
+  @Test
+  void anAddressMayOnlySoOftenInAStretch() {
+    final AtomicLong now = new AtomicLong(1_000);
+    final AddressLimiter limiter = new AddressLimiter(2, Duration.ofSeconds(60), now::get);
+    assertThat(limiter.allow("a")).isTrue();
+    assertThat(limiter.allow("a")).isTrue();
+    assertThat(limiter.allow("a")).isFalse();
+    // Another address has its own count.
+    assertThat(limiter.allow("b")).isTrue();
+    // A refusal is not counted, and the stretch runs from the first request.
+    now.set(1_000 + 59_999);
+    assertThat(limiter.allow("a")).isFalse();
+    now.set(1_000 + 60_000);
+    assertThat(limiter.allow("a")).isTrue();
+    assertThat(limiter.allow("a")).isTrue();
+    assertThat(limiter.allow("a")).isFalse();
+    // The new stretch began at that request, not at the old one's start.
+    now.set(1_000 + 119_999);
+    assertThat(limiter.allow("a")).isFalse();
+    now.set(1_000 + 120_000);
+    assertThat(limiter.allow("a")).isTrue();
+
+    assertThat(new AddressLimiter(0, Duration.ofSeconds(1)).allow("a")).isFalse();
+    assertThat(new AddressLimiter(1, Duration.ofSeconds(1)).allow("a")).isTrue();
+  }
+
+  @Test
+  void addressesWhoseStretchHasPassedAreForgottenOnceThereAreMany() {
+    final AtomicLong now = new AtomicLong(0);
+    final AddressLimiter limiter = new AddressLimiter(1, Duration.ofSeconds(10), now::get);
+    for (int n = 0; n < AddressLimiter.SWEEP_AT - 1; n++) limiter.allow("old-" + n);
+    now.set(5_000);
+    limiter.allow("recent");
+    assertThat(limiter.remembered()).isEqualTo(AddressLimiter.SWEEP_AT);
+    // Nothing has passed yet: all are kept, and the one that asks is added.
+    limiter.allow("one-more");
+    assertThat(limiter.remembered()).isEqualTo(AddressLimiter.SWEEP_AT + 1);
+    now.set(10_000);
+    limiter.allow("new");
+    // The old ones went; the two from 5 s and the new one stay.
+    assertThat(limiter.remembered()).isEqualTo(3);
+    assertThat(limiter.allow("recent")).isFalse();
+  }
+
+  @Test
+  void aPictureIsKnownByItsTypeAndItsSizeReadFromTheHeader() throws Exception {
+    final ByteArrayOutputStream png = new ByteArrayOutputStream();
+    ImageIO.write(new BufferedImage(7, 3, BufferedImage.TYPE_INT_RGB), "png", png);
+    assertThat(Uploads.picture(png.toByteArray())).isTrue();
+    assertThat(Uploads.pixels(png.toByteArray())).isEqualTo(21);
+
+    final byte[] text = "not a picture".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    assertThat(Uploads.picture(text)).isFalse();
+    assertThat(Uploads.pixels(text)).isZero();
+    assertThat(Uploads.picture(new byte[0])).isFalse();
+    assertThat(Uploads.pixels(new byte[0])).isZero();
+
+    // A PNG's first bytes with nothing after them: a picture by type, but no size to read.
+    final byte[] cut = java.util.Arrays.copyOf(png.toByteArray(), 12);
+    assertThat(Uploads.picture(cut)).isTrue();
+    assertThat(Uploads.pixels(cut)).isZero();
+  }
+
+  @Test
+  void aHeaderThatDeclaresAHugePictureIsCountedWithoutDecodingIt() throws Exception {
+    final ByteArrayOutputStream out = new ByteArrayOutputStream();
+    ImageIO.write(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB), "png", out);
+    final byte[] png = out.toByteArray();
+    // Width and height are the two big-endian ints after the IHDR tag (bytes 16-23).
+    png[16] = 0x00;
+    png[17] = 0x01;
+    png[18] = 0x00;
+    png[19] = 0x00; // 65,536 wide
+    png[20] = 0x00;
+    png[21] = 0x01;
+    png[22] = 0x00;
+    png[23] = 0x00; // 65,536 high
+    assertThat(Uploads.pixels(png)).isEqualTo(65_536L * 65_536L);
+  }
+
+  @Test
+  void theDirectExecutorRunsOnTheCallingThread() {
+    final DirectExecutorService direct = new DirectExecutorService();
+    final Thread[] ran = new Thread[1];
+    direct.execute(() -> ran[0] = Thread.currentThread());
+    assertThat(ran[0]).isSameAs(Thread.currentThread());
+    assertThat(direct.isShutdown()).isFalse();
+    assertThat(direct.isTerminated()).isFalse();
+    assertThat(direct.awaitTermination(1, TimeUnit.SECONDS)).isTrue();
+    direct.shutdown();
+    assertThat(direct.isShutdown()).isTrue();
+    assertThat(direct.isTerminated()).isTrue();
+    assertThat(new DirectExecutorService().shutdownNow()).isEmpty();
+  }
+}

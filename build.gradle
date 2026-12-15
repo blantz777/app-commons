@@ -1,0 +1,242 @@
+plugins {
+    id 'java-library'
+    id 'java-test-fixtures'
+    id 'jacoco'
+    id 'maven-publish'
+    id 'pmd'
+    id 'com.diffplug.spotless'     version '8.10.4'
+    id 'org.owasp.dependencycheck' version '12.1.3'
+    id 'info.solidsoft.pitest'     version '1.19.0'
+    id 'net.ltgt.errorprone'       version '5.2.0'
+    id 'com.autonomousapps.dependency-analysis' version '3.21.0'
+}
+
+// Run with: ./gradlew dependencyCheckAnalyze
+// Not wired into 'check' or 'build' — opt-in only.
+dependencyCheck {
+    autoUpdate      = true
+    nvd.apiKey = project.findProperty('nvd.api.key') ?: ''
+    failBuildOnCVSS = 7
+    outputDirectory = 'build/reports/dependency-check'
+    formats         = ['HTML', 'JSON']
+    // Compiler plugins (Error Prone, NullAway and their shaded Guava/protobuf) never ship: scan
+    // what runs, not what compiles it.
+    skipConfigurations = ['errorprone', 'annotationProcessor', 'testAnnotationProcessor']
+    analyzers {
+        // As build-logic's app conventions: no .NET here, and Sonatype OSS Index needs an account
+        // now (without one every component fails the analysis). Set ossindex.username /
+        // ossindex.password in ~/.gradle/gradle.properties to turn it on.
+        assemblyEnabled = false
+        ossIndex {
+            enabled = project.hasProperty('ossindex.username')
+            username = project.findProperty('ossindex.username') ?: ''
+            password = project.findProperty('ossindex.password') ?: ''
+        }
+    }
+}
+
+// ── Spotless code formatting ──────────────────────────────────────────────────
+// Auto-formats main and test sources before every compileJava.
+
+// Error Prone (2026-12-03): the same block as build-logic's app conventions (which this library
+// doesn't use, so it builds from a lone clone). ERROR checks and the promoted bug-prone ones fail the
+// build, NullAway (JSpecify @Nullable) too (an error since 2026-12-04); nothing in tests' compiles.
+dependencies {
+    errorprone 'com.google.errorprone:error_prone_core:2.53.0'
+    errorprone 'com.uber.nullaway:nullaway:0.14.4'
+    compileOnly 'org.jspecify:jspecify:1.0.1'
+    testCompileOnly 'org.jspecify:jspecify:1.0.1'
+}
+tasks.withType(JavaCompile).configureEach {
+    def test = name.toLowerCase().contains('test')
+    options.errorprone {
+        disableWarningsInGeneratedCode = true
+        excludedPaths = '.*/build/generated/.*'
+        disable('StringConcatToTextBlock')
+        error('DefaultCharset', 'StringCaseLocaleUsage', 'JavaTimeDefaultTimeZone',
+              'FutureReturnValueIgnored', 'EmptyCatch', 'UnusedVariable', 'DirectInvocationOnMock',
+              'IdentityHashMapUsage')
+        if (test) {
+            disable('NullAway')
+        } else {
+            error('NullAway')
+            option('NullAway:AnnotatedPackages', 'com.lantz')
+        }
+    }
+}
+
+spotless {
+    java {
+        removeUnusedImports()
+        googleJavaFormat()
+    }
+}
+tasks.named('compileJava') { dependsOn 'spotlessApply' }
+
+// ── PMD static analysis ───────────────────────────────────────────────────────
+// Runs on main sources as part of every build (wired into 'check' → 'build').
+// Runs after tests so it appears at the end of the build output.
+pmd {
+    toolVersion   = '7.29.0'
+    consoleOutput = true
+    ruleSets      = []                             // must be cleared when using ruleSetFiles
+    // The apps' ruleset (a copy of build-logic's lantz-pmd-ruleset.xml): this is the apps' own code,
+    // moved here, and the library still builds from a lone clone.
+    ruleSetFiles  = files('pmd-ruleset.xml')
+}
+tasks.named('pmdTest') { enabled = false }
+tasks.named('pmdTestFixtures') { enabled = false }
+tasks.named('pmdMain') { mustRunAfter test }
+
+group = 'com.lantz'
+version = '1.0.0-SNAPSHOT'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_27
+    targetCompatibility = JavaVersion.VERSION_27
+    withSourcesJar()
+    withJavadocJar()
+}
+
+repositories {
+    mavenCentral()
+}
+
+ext {
+    // The versions Spring Boot 4.2.0 manages, which is what the apps run with.
+    jacksonVersion = '2.21.8'
+    slf4jVersion   = '2.0.17'
+    springVersion  = '7.1.0'
+    servletVersion = '6.1.0'
+}
+
+dependencies {
+    // Makers keeps its files as JSON; ArtPainter builds the request body.
+    implementation "com.fasterxml.jackson.core:jackson-databind:${jacksonVersion}"
+    implementation "org.slf4j:slf4j-api:${slf4jVersion}"
+    // The apps are Spring MVC apps and bring these themselves: HttpServletRequest is in public
+    // signatures (HomeNetwork, Makers.Visitor); RequestContextHolder finds the current request.
+    compileOnlyApi "jakarta.servlet:jakarta.servlet-api:${servletVersion}"
+    compileOnly    "org.springframework:spring-web:${springVersion}"
+
+    testImplementation platform('org.junit:junit-bom:5.12.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.assertj:assertj-core:3.27.3'
+    testImplementation 'org.wiremock:wiremock-standalone:3.0.1'
+    testImplementation "jakarta.servlet:jakarta.servlet-api:${servletVersion}"
+    testImplementation "org.springframework:spring-web:${springVersion}"
+    testImplementation "org.springframework:spring-test:${springVersion}"    // MockHttpServletRequest
+    testRuntimeOnly    'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    finalizedBy jacocoTestReport
+}
+
+jacocoTestReport {
+    dependsOn test
+    reports {
+        xml.required  = true
+        html.required = true
+    }
+}
+
+jacocoTestCoverageVerification {
+    violationRules {
+        rule {
+            limit {
+                counter = 'LINE'
+                value = 'COVEREDRATIO'
+                minimum = 0.95
+            }
+            limit {
+                counter = 'BRANCH'
+                value = 'COVEREDRATIO'
+                minimum = 0.95
+            }
+        }
+    }
+}
+
+check.dependsOn jacocoTestCoverageVerification
+
+// ── Javadoc expansion ─────────────────────────────────────────────────────────
+tasks.register('expandJavadoc', Copy) {
+    dependsOn tasks.named('javadocJar')
+    doFirst { delete layout.projectDirectory.dir('javadoc') }
+    from zipTree(tasks.named('javadocJar').get().archiveFile)
+    into layout.projectDirectory.dir('javadoc')
+}
+
+tasks.named('javadocJar') { finalizedBy expandJavadoc }
+
+clean.doLast { delete layout.projectDirectory.dir('javadoc') }
+
+// ── Publishing ────────────────────────────────────────────────────────────────
+publishing {
+    publications {
+        maven(MavenPublication) {
+            groupId    = 'com.lantz'
+            artifactId = 'app-commons'
+            from components.java
+
+            pom {
+                name        = 'App Commons'
+                description = 'What the small public apps share: makers (a browser key, no accounts), the home-network ' +
+                              'check, a per-address limiter, a guarded fetcher, the art client, upload checks'
+            }
+        }
+    }
+    repositories {
+        maven {
+            // com.lantz:* snapshots: the ai organization's Maven registry on Forgejo (plain HTTP, LAN).
+            // Credentials in ~/.gradle/gradle.properties: forgejoMavenUser, forgejoMavenToken.
+            name = 'forgejo'
+            url = 'http://synology.blantz.net:3000/api/packages/ai/maven'
+            allowInsecureProtocol = true
+            credentials {
+                username = providers.gradleProperty('forgejoMavenUser').orNull
+                password = providers.gradleProperty('forgejoMavenToken').orNull
+            }
+            content { includeGroup 'com.lantz' }
+        }
+    }
+}
+
+// PIT mutation testing (cluster-build#29), the same settings as build-logic's app conventions:
+// `./gradlew pitest` writes build/reports/pitest (mutations.xml, index.html); never part of `check`;
+// cluster-build's weekly job runs it. PIT's JVMs get the test task's -D/-- flags. Every run is full
+// (PIT 1.30 moved incremental history to ArcMutate). Not run: *LiveTest.
+pitest {
+    pitestVersion = '1.30.2'
+    junit5PluginVersion = '1.2.3'
+    targetClasses = ['com.lantz.*']
+    excludedTestClasses = ['*LiveTest']
+    threads = 4
+    mutators = ['STRONGER']
+    outputFormats = ['XML', 'HTML']
+    timestampedReports = false
+    exportLineCoverage = true
+    def testTask = tasks.named('test', Test)
+    jvmArgs = project.provider {
+        testTask.get().allJvmArgs.findAll { it.startsWith('-D') || it.startsWith('--') }
+    }
+}
+
+// Dependency Analysis (as build-logic's app conventions): `check` runs `buildHealth` and fails on an
+// unused dependency (Boot starters and JUnit's aggregator excepted); a wrong configuration (say
+// implementation, not api) is a warning in build/reports/dependency-analysis.
+dependencyAnalysis {
+    issues {
+        all {
+            onUnusedDependencies {
+                severity('fail')
+                excludeRegex('org\\.springframework\\.boot:spring-boot-starter.*', 'org\\.junit\\.jupiter:junit-jupiter')
+            }
+            onIncorrectConfiguration { severity('warn') }
+            onUsedTransitiveDependencies { severity('ignore') }
+        }
+    }
+}
+tasks.named('check') { dependsOn 'buildHealth' }
