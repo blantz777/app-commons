@@ -82,8 +82,7 @@ public class Library {
    */
   public Map<String, String> firstChunks(final List<String> paths)
       throws IOException, InterruptedException {
-    final Map<String, String> chunks = new HashMap<>();
-    if (paths.isEmpty()) return chunks;
+    if (paths.isEmpty()) return Map.of();
     final ObjectNode body = mapper.createObjectNode().put("limit", paths.size());
     body.put("with_vector", false).putArray("with_payload").add("path").add("text_segment");
     final ArrayNode any = mapper.createArrayNode();
@@ -92,11 +91,12 @@ public class Library {
         .putArray("must")
         .add(match("path", "any", any))
         .add(match("chunk_index", "value", 0));
+    final Map<String, String> chunks = new HashMap<>();
     for (final JsonNode point : post("/points/scroll", body).path("points")) {
       final JsonNode payload = point.path("payload");
       chunks.put(payload.path("path").asText(), payload.path("text_segment").asText());
     }
-    return chunks;
+    return Map.copyOf(chunks);
   }
 
   /**
@@ -151,10 +151,10 @@ public class Library {
   /** How many characters at the start of {@code next} are already the end of {@code text}. */
   static int overlap(final CharSequence text, final String next) {
     final String end = text.toString();
-    for (int n = Math.min(MAX_OVERLAP, Math.min(end.length(), next.length())); n > 0; n--) {
-      if (end.endsWith(next.substring(0, n))) return n;
-    }
-    return 0;
+    int n = Math.min(MAX_OVERLAP, Math.min(end.length(), next.length()));
+    // Every text ends with the empty start, so this stops at 0 at the latest.
+    while (!end.endsWith(next.substring(0, n))) n--;
+    return n;
   }
 
   /** A filter condition: the payload key matches this value ("value") or one of these ("any"). */
