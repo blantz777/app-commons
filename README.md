@@ -1,7 +1,7 @@
 # app-commons
 
 `com.lantz:app-commons` — what the small public apps (Music Maker, Poster Maker, Spot the
-Difference, Word Search, Bible) share, so they stop copying each other (cluster-build#49). Plain
+Difference, Word Search, Trivia Quiz, Bible) share, so they stop copying each other (cluster-build#49). Plain
 Java 27; Jackson and SLF4J come with it, the servlet API and Spring Web are the app's own
 (`compileOnly` here: every app is a Spring MVC app). A new app builds on this, not on a copy of
 another app.
@@ -15,6 +15,8 @@ another app.
 | `ArtPainter` | The router's `POST /v1/images/art`: `paint(Picture.of(kind, prompt, width, height))`, with `.seed(n)` and `.from(bytes)` when needed; answers the PNG |
 | `Uploads` | Checks before decoding: `picture(bytes)` (is there a reader for it) and `pixels(bytes)` (width × height from the header alone) |
 | `Words` | `clean(text, max)`: one trimmed line, cut to a length |
+| `Library` | The articles the puzzle and quiz apps draw on, read from Qdrant over REST: `biggestArticles(source, limit)` (the paths with the most chunks), `firstChunks(paths)` and `opening(path, chunks)` (an article's first chunks joined, the shared text once) |
+| `ArticleTitles` | `name(path)`: what an article is about ("Peter Parker" for `marvel-database/Peter Parker (Earth-616).md`), or nothing for a list, a work (an episode, a film, an issue of a comic) or a subpage |
 
 Test helpers come as test fixtures (`com.lantz.appcommons.testing`): `TestNet.LOOPBACK` (bind
 WireMock to 127.0.0.1) and `DirectExecutorService` (jobs run on the calling thread).
