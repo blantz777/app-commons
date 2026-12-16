@@ -108,12 +108,18 @@ ext {
     slf4jVersion   = '2.0.17'
     springVersion  = '7.1.0'
     servletVersion = '6.1.0'
+    httpClientVersion = '5.6.5'   // Spring Boot 4.2.0's
+    httpCoreVersion   = '5.4.4'
 }
 
 dependencies {
     // Makers keeps its files as JSON; ArtPainter builds the request body.
     implementation "com.fasterxml.jackson.core:jackson-databind:${jacksonVersion}"
     implementation "org.slf4j:slf4j-api:${slf4jVersion}"
+    // GuardedFetcher: an HTTP client whose name lookup can be replaced (DnsResolver), so the address
+    // that is checked is the address connected to (Ai-router#42). The JDK's client has no such hook.
+    implementation "org.apache.httpcomponents.client5:httpclient5:${httpClientVersion}"
+    implementation "org.apache.httpcomponents.core5:httpcore5:${httpCoreVersion}"
     // The apps are Spring MVC apps and bring these themselves: HttpServletRequest is in public
     // signatures (HomeNetwork, Makers.Visitor); RequestContextHolder finds the current request.
     compileOnlyApi "jakarta.servlet:jakarta.servlet-api:${servletVersion}"
