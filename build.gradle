@@ -124,6 +124,10 @@ dependencies {
     // signatures (HomeNetwork, Makers.Visitor); RequestContextHolder finds the current request.
     compileOnlyApi "jakarta.servlet:jakarta.servlet-api:${servletVersion}"
     compileOnly    "org.springframework:spring-web:${springVersion}"
+    // WebGuards: the Host check as a bean of every app that has this library (cluster-build#44).
+    compileOnly    "org.springframework:spring-context:${springVersion}"
+    compileOnly    "org.springframework:spring-beans:${springVersion}"
+    compileOnly    "org.springframework:spring-core:${springVersion}"
 
     testImplementation platform('org.junit:junit-bom:5.12.2')
     testImplementation 'org.junit.jupiter:junit-jupiter'
@@ -132,6 +136,8 @@ dependencies {
     testImplementation "jakarta.servlet:jakarta.servlet-api:${servletVersion}"
     testImplementation "org.springframework:spring-web:${springVersion}"
     testImplementation "org.springframework:spring-test:${springVersion}"    // MockHttpServletRequest
+    testImplementation "org.springframework:spring-context:${springVersion}" // WebGuards as a context
+    testImplementation "org.springframework:spring-core:${springVersion}"
     testRuntimeOnly    'org.junit.platform:junit-platform-launcher'
 }
 

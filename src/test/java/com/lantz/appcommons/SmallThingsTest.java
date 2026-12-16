@@ -27,17 +27,52 @@ class SmallThingsTest {
   }
 
   @Test
-  void aRequestWithoutTheProxysHeaderIsFromTheHomeNetwork() {
-    final MockHttpServletRequest direct = new MockHttpServletRequest();
-    direct.setRemoteAddr("10.0.0.5");
-    assertThat(HomeNetwork.direct(direct)).isTrue();
-    assertThat(HomeNetwork.address(direct)).isEqualTo("10.0.0.5");
+  void onlyARequestFromThisMachineItselfIsTheOwners() {
+    final MockHttpServletRequest here = new MockHttpServletRequest();
+    here.setRemoteAddr("127.0.0.1");
+    assertThat(HomeNetwork.direct(here)).isTrue();
+    assertThat(HomeNetwork.address(here)).isEqualTo("127.0.0.1");
+
+    // Another machine on the home network sends no proxy header either: an ordinary visitor.
+    final MockHttpServletRequest neighbour = new MockHttpServletRequest();
+    neighbour.setRemoteAddr("192.0.2.5");
+    assertThat(HomeNetwork.direct(neighbour)).isFalse();
+    assertThat(HomeNetwork.address(neighbour)).isEqualTo("192.0.2.5");
 
     final MockHttpServletRequest proxied = new MockHttpServletRequest();
     proxied.setRemoteAddr("10.0.0.2");
     proxied.addHeader(HomeNetwork.FORWARDED, "203.0.113.9");
     assertThat(HomeNetwork.direct(proxied)).isFalse();
     assertThat(HomeNetwork.address(proxied)).isEqualTo("203.0.113.9");
+
+    // The proxy's header from this machine itself is still not the owner.
+    final MockHttpServletRequest tunnelled = new MockHttpServletRequest();
+    tunnelled.setRemoteAddr("127.0.0.1");
+    tunnelled.addHeader(HomeNetwork.FORWARDED, "203.0.113.9");
+    assertThat(HomeNetwork.direct(tunnelled)).isFalse();
+  }
+
+  @Test
+  void thisMachinesAddressesAreLoopbackAndItsInterfaces() throws Exception {
+    assertThat(HomeNetwork.local("127.0.0.1")).isTrue();
+    assertThat(HomeNetwork.local("::1")).isTrue();
+    assertThat(HomeNetwork.local("0:0:0:0:0:0:0:1")).isTrue();
+    assertThat(HomeNetwork.local("192.0.2.5")).isFalse();
+    assertThat(HomeNetwork.local(null)).isFalse();
+    // A name is never looked up, and nonsense is nobody's address.
+    assertThat(HomeNetwork.local("localhost")).isFalse();
+    assertThat(HomeNetwork.local("")).isFalse();
+    assertThat(HomeNetwork.local("not an address")).isFalse();
+
+    // An address of one of the machine's interfaces is its own; the question is asked of the
+    // address itself.
+    final java.net.InetAddress lan = java.net.InetAddress.ofLiteral("192.0.2.7");
+    assertThat(HomeNetwork.local("192.0.2.7", lan::equals)).isTrue();
+    assertThat(HomeNetwork.local("192.0.2.8", lan::equals)).isFalse();
+    assertThat(HomeNetwork.local("127.0.0.1", a -> false)).isTrue();
+
+    assertThat(HomeNetwork.mine(java.net.InetAddress.getLoopbackAddress())).isTrue();
+    assertThat(HomeNetwork.mine(lan)).isFalse();
   }
 
   @Test

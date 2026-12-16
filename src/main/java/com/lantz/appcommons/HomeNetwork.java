@@ -1,14 +1,20 @@
 package com.lantz.appcommons;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.SocketException;
+import java.util.function.Predicate;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Where a request came from. The apps are public only through the reverse proxy, which adds {@value
- * #FORWARDED} to every request it passes on; a request without it reached the app directly, which
- * only the home network can do.
+ * #FORWARDED} to every request it passes on.
  *
- * <p>This holds only while the proxy sets the header itself and the app's port is closed to the
- * outside.
+ * <p>The owner is whoever asks from the machine the app runs on: a browser there, or a tunnel to
+ * it. A request without the proxy's header is not enough (cluster-build#44): every device on the
+ * home network can send one, and so can a web page open in a browser at home. Such a request is an
+ * ordinary visitor's.
  */
 public final class HomeNetwork {
 
@@ -18,13 +24,53 @@ public final class HomeNetwork {
   private HomeNetwork() {}
 
   /**
-   * Whether a request came straight from the home network, not through the reverse proxy.
+   * Whether a request is the owner's: it came from this machine itself, not through the reverse
+   * proxy and not from another machine on the home network.
    *
    * @param request the request
-   * @return true if it carries no {@value #FORWARDED}
+   * @return true if it carries no {@value #FORWARDED} and its sender's address is this machine's
    */
   public static boolean direct(final HttpServletRequest request) {
-    return request.getHeader(FORWARDED) == null;
+    return request.getHeader(FORWARDED) == null && local(request.getRemoteAddr());
+  }
+
+  /**
+   * Whether an address is this machine's own: loopback, or the address of one of its network
+   * interfaces (a browser here that asks for the machine by its name comes from that one).
+   *
+   * @param address an address as the connection gives it, never a name
+   * @return true if it is this machine's
+   */
+  public static boolean local(final @Nullable String address) {
+    return local(address, HomeNetwork::mine);
+  }
+
+  /**
+   * {@link #local(String)} with the question "is this one of my interfaces' addresses" given.
+   *
+   * @param address an address as the connection gives it
+   * @param mine whether an address belongs to one of this machine's interfaces
+   * @return true if it is loopback or this machine's
+   */
+  static boolean local(final @Nullable String address, final Predicate<InetAddress> mine) {
+    if (address == null) return false;
+    final InetAddress parsed;
+    try {
+      // A literal only: a name is never looked up.
+      parsed = InetAddress.ofLiteral(address);
+    } catch (final IllegalArgumentException e) {
+      return false;
+    }
+    return parsed.isLoopbackAddress() || mine.test(parsed);
+  }
+
+  /** Whether one of this machine's network interfaces has an address. */
+  static boolean mine(final InetAddress address) {
+    try {
+      return NetworkInterface.getByInetAddress(address) != null;
+    } catch (final SocketException e) {
+      return false;
+    }
   }
 
   /**

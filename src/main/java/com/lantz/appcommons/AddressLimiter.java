@@ -9,7 +9,7 @@ import java.util.function.LongSupplier;
  * cost minutes of work. The count starts with an address's first request and starts again once the
  * stretch has passed. Kept in memory: a restart forgets it.
  *
- * <p>Give it {@link HomeNetwork#address}; the home network itself is the caller's to let through.
+ * <p>Give it {@link HomeNetwork#address}; the owner is the caller's to let through.
  */
 public class AddressLimiter {
 

@@ -26,9 +26,9 @@ import org.springframework.web.context.request.ServletRequestAttributes;
  * <p>There is no sign-in. A browser makes itself a random key, keeps it, and sends it with every
  * request ({@value #KEY_HEADER}); what it creates is stamped with the key's hash, in a small file
  * of its own ({@code <makers-dir>/<id>.json}), beside the name the visitor gave ({@value
- * #NAME_HEADER}). Everyone sees and plays everything. A request that did not come through the
- * reverse proxy ({@link HomeNetwork#direct}) is from the home network and may change anything,
- * including what was made before there were makers.
+ * #NAME_HEADER}). Everyone sees and plays everything. A request from the machine the app runs on
+ * ({@link HomeNetwork#direct}) is the owner's and may change anything, including what was made
+ * before there were makers.
  *
  * <p>An app makes one of these as a bean, with its own folder and limit.
  */
@@ -52,7 +52,7 @@ public class Makers {
    *
    * @param key the browser's key, or empty
    * @param name the name to show, or empty
-   * @param admin whether the request came straight from the home network
+   * @param admin whether the request is the owner's: it came from this machine itself
    */
   public record Visitor(String key, String name, boolean admin) {
 
@@ -141,7 +141,7 @@ public class Makers {
   }
 
   /**
-   * Whether the current visitor may rename or delete a creation: its maker, or the home network.
+   * Whether the current visitor may rename or delete a creation: its maker, or the owner.
    *
    * @param id the creation's id
    * @return true if they may
@@ -152,8 +152,8 @@ public class Makers {
   }
 
   /**
-   * Whether a creation is the current visitor's own. Unlike {@link #may}, the home network owns
-   * nothing by being the home network.
+   * Whether a creation is the current visitor's own. Unlike {@link #may}, the owner owns nothing by
+   * being the owner.
    *
    * @param id the creation's id
    * @return true if the visitor's key made it
@@ -164,7 +164,7 @@ public class Makers {
   }
 
   /**
-   * Whether the current request came straight from the home network.
+   * Whether the current request is the owner's: it came from this machine itself.
    *
    * @return true if it did
    */

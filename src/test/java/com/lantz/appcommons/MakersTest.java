@@ -133,6 +133,12 @@ class MakersTest {
     RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(direct));
     assertThat(Visitor.current()).isEqualTo(new Visitor("", "", true));
 
+    // Another machine on the home network is a visitor like any other (cluster-build#44).
+    final MockHttpServletRequest neighbour = new MockHttpServletRequest();
+    neighbour.setRemoteAddr("192.0.2.5");
+    RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(neighbour));
+    assertThat(Visitor.current()).isEqualTo(new Visitor("", "", false));
+
     final MockHttpServletRequest proxied = new MockHttpServletRequest();
     proxied.addHeader("X-Forwarded-For", "203.0.113.9");
     proxied.addHeader(Makers.KEY_HEADER, ANN);
