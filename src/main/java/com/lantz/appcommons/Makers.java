@@ -12,6 +12,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -92,12 +93,16 @@ public class Makers {
     }
   }
 
-  /** What is kept for a creation: its maker's hashed key, and the name to show. */
-  record Maker(String owner, String by) {}
+  /**
+   * What is kept for a creation: its maker's hashed key, the name to show, and whether it was made
+   * from outside the home network (a file written before that was kept says no).
+   */
+  record Maker(String owner, String by, boolean outside) {}
 
   private final Path dir;
   private final int most;
   private final Supplier<Visitor> visitor;
+  private final BooleanSupplier outsider;
   private final ObjectMapper mapper = new ObjectMapper();
 
   /**
@@ -107,7 +112,7 @@ public class Makers {
    * @param most how many creations one maker keeps
    */
   public Makers(final Path dir, final int most) {
-    this(dir, most, Visitor::current);
+    this(dir, most, Visitor::current, Makers::proxied);
   }
 
   /**
@@ -118,9 +123,33 @@ public class Makers {
    * @param visitor who is asking now
    */
   public Makers(final Path dir, final int most, final Supplier<Visitor> visitor) {
+    // In a test with two kinds of visitor, whoever isn't the owner is from outside.
+    this(dir, most, visitor, () -> !visitor.get().admin());
+  }
+
+  /**
+   * Creates the makers with a visitor and a way in of the caller's choosing, for tests.
+   *
+   * @param dir where the makers' files are kept
+   * @param most how many creations one maker keeps
+   * @param visitor who is asking now
+   * @param outsider whether they ask from outside the home network
+   */
+  public Makers(
+      final Path dir,
+      final int most,
+      final Supplier<Visitor> visitor,
+      final BooleanSupplier outsider) {
     this.dir = dir;
     this.most = most;
     this.visitor = visitor;
+    this.outsider = outsider;
+  }
+
+  /** Whether the current request came through the reverse proxy; false outside a request. */
+  static boolean proxied() {
+    return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes web
+        && HomeNetwork.proxied(web.getRequest());
   }
 
   /**
@@ -134,7 +163,9 @@ public class Makers {
     if (v.key().isEmpty() || !ID.matcher(id).matches()) return;
     try {
       Files.createDirectories(dir);
-      Files.write(file(id), mapper.writeValueAsBytes(new Maker(hash(v.key()), v.name())));
+      Files.write(
+          file(id),
+          mapper.writeValueAsBytes(new Maker(hash(v.key()), v.name(), outsider.getAsBoolean())));
     } catch (IOException e) {
       log.warn("Makers: can't keep the maker of {} -- {}", id, e.toString());
     }
@@ -190,6 +221,28 @@ public class Makers {
    */
   public String by(final String id) {
     return find(id).map(Maker::by).orElse("");
+  }
+
+  /**
+   * Whether the current visitor asks from outside the home network: through the reverse proxy.
+   * Anyone at home is not, the owner's machine or another; what is open to the outside only for
+   * demonstrations (a day's share, how long things are kept) is held to them alone.
+   *
+   * @return true if they do
+   */
+  public boolean visiting() {
+    return outsider.getAsBoolean();
+  }
+
+  /**
+   * Whether a creation was made by a visitor from outside the home network. One without a maker
+   * (made at home without a key, or before there were makers) was not.
+   *
+   * @param id the creation's id
+   * @return true if it was
+   */
+  public boolean outside(final String id) {
+    return find(id).filter(Maker::outside).isPresent();
   }
 
   /**

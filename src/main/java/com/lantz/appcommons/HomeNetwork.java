@@ -35,6 +35,17 @@ public final class HomeNetwork {
   }
 
   /**
+   * Whether a request came from outside the home network: through the reverse proxy. A request
+   * without the proxy's header is from a machine at home, the owner's or another.
+   *
+   * @param request the request
+   * @return true if it carries {@value #FORWARDED}
+   */
+  public static boolean proxied(final HttpServletRequest request) {
+    return request.getHeader(FORWARDED) != null;
+  }
+
+  /**
    * Whether an address is this machine's own: loopback, or the address of one of its network
    * interfaces (a browser here that asks for the machine by its name comes from that one).
    *

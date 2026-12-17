@@ -195,4 +195,47 @@ class MakersTest {
     assertThat(makers.own(id(7))).isFalse();
     assertThat(makers.may(id(7))).isFalse();
   }
+
+  @Test
+  void aCreationRemembersWhetherItWasMadeFromOutside() throws Exception {
+    final Makers makers = makers(10);
+    makers.claim(id(1));
+    who.set(new Visitor(BOB, "Bob", true));
+    makers.claim(id(2));
+    // Made at home without a key: no maker at all.
+    who.set(new Visitor("", "", true));
+    makers.claim(id(3));
+    // Kept before the app knew where a creation came from.
+    Files.writeString(
+        tmp.resolve("makers").resolve(id(4) + ".json"), "{\"owner\":\"x\",\"by\":\"Old\"}");
+    assertThat(makers.outside(id(1))).isTrue();
+    assertThat(makers.outside(id(2))).isFalse();
+    assertThat(makers.outside(id(3))).isFalse();
+    assertThat(makers.outside(id(4))).isFalse();
+    assertThat(makers.by(id(4))).isEqualTo("Old");
+    assertThat(makers.outside("not-an-id")).isFalse();
+  }
+
+  @Test
+  void anotherMachineAtHomeIsAVisitorButNotFromOutside() {
+    // Not the owner, and not through the proxy either.
+    who.set(new Visitor(BOB, "Bob", false));
+    final Makers home = new Makers(tmp.resolve("makers"), 10, who::get, () -> false);
+    assertThat(home.visiting()).isFalse();
+    home.claim(id(1));
+    assertThat(home.outside(id(1))).isFalse();
+    assertThat(makers(10).visiting()).isTrue();
+
+    // The makers Spring makes read the request: through the proxy or not.
+    final Makers real = new Makers(tmp.resolve("makers"), 10);
+    assertThat(real.visiting()).isFalse();
+    final MockHttpServletRequest direct = new MockHttpServletRequest();
+    RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(direct));
+    assertThat(real.visiting()).isFalse();
+    assertThat(HomeNetwork.proxied(direct)).isFalse();
+    final MockHttpServletRequest proxied = new MockHttpServletRequest();
+    proxied.addHeader(HomeNetwork.FORWARDED, "203.0.113.7");
+    RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(proxied));
+    assertThat(real.visiting()).isTrue();
+  }
 }
