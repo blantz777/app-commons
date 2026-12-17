@@ -112,17 +112,27 @@ class HostCheckTest {
           .getPropertySources()
           .addFirst(
               new MapPropertySource(
-                  "test", java.util.Map.of("cluster.web.hosts", "a.example, B.example")));
+                  "test",
+                  java.util.Map.of(
+                      "cluster.web.hosts",
+                      "a.example, B.example",
+                      "cluster.web.trusted",
+                      "192.0.2.76, 192.0.2.77")));
       context.register(WebGuards.class);
       context.refresh();
       final HostCheck check = context.getBean(HostCheck.class);
       assertThat(check.allows("b.example:8080")).isTrue();
       assertThat(check.allows("c.example")).isFalse();
+      // The owner's other machines reach HomeNetwork the same way.
+      assertThat(HomeNetwork.local("192.0.2.76")).isTrue();
+      assertThat(HomeNetwork.local("192.0.2.77")).isTrue();
     }
     // Without the setting: no names, everything answered.
     try (AnnotationConfigApplicationContext context =
         new AnnotationConfigApplicationContext(WebGuards.class)) {
       assertThat(context.getBean(HostCheck.class).allows("c.example")).isTrue();
+      // And nobody else's machine counts as this one.
+      assertThat(HomeNetwork.local("192.0.2.76")).isFalse();
     }
     assertThat(
             getClass()

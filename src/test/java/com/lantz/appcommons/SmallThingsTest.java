@@ -76,6 +76,35 @@ class SmallThingsTest {
   }
 
   @Test
+  void aMachineNamedAsTrustedCountsAsThisOne() {
+    final MockHttpServletRequest tablet = new MockHttpServletRequest();
+    tablet.setRemoteAddr("192.0.2.76");
+    assertThat(HomeNetwork.direct(tablet)).isFalse();
+    try {
+      // Spaces around an address, an empty entry, a name and nonsense in the list do no harm.
+      HomeNetwork.trust(java.util.List.of(" 192.0.2.76 ", "", "tablet.example", "2001:db8::76"));
+      assertThat(HomeNetwork.local("192.0.2.76")).isTrue();
+      assertThat(HomeNetwork.direct(tablet)).isTrue();
+      // The address is compared, not its spelling.
+      assertThat(HomeNetwork.local("2001:db8:0:0:0:0:0:76")).isTrue();
+      assertThat(HomeNetwork.local("192.0.2.77")).isFalse();
+      assertThat(HomeNetwork.local("tablet.example")).isFalse();
+      assertThat(HomeNetwork.local("192.0.2.76", a -> false)).isTrue();
+      // Through the reverse proxy it is a visitor like any other.
+      tablet.addHeader(HomeNetwork.FORWARDED, "192.0.2.76");
+      assertThat(HomeNetwork.direct(tablet)).isFalse();
+
+      // A new list replaces the one before.
+      HomeNetwork.trust(java.util.List.of("192.0.2.77"));
+      assertThat(HomeNetwork.local("192.0.2.76")).isFalse();
+      assertThat(HomeNetwork.local("192.0.2.77")).isTrue();
+    } finally {
+      HomeNetwork.trust(java.util.List.of());
+    }
+    assertThat(HomeNetwork.local("192.0.2.77")).isFalse();
+  }
+
+  @Test
   void theAddressIsTheOneTheProxyAddedNotTheClientsWord() {
     final MockHttpServletRequest forged = new MockHttpServletRequest();
     forged.setRemoteAddr("10.0.0.2");

@@ -7,7 +7,8 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * What every app that has this library on its class path gets without asking: the {@link
- * HostCheck}, with the names in {@code cluster.web.hosts} (cluster.properties). Spring Boot finds
+ * HostCheck}, with the names in {@code cluster.web.hosts}, and the owner's other machines from
+ * {@code cluster.web.trusted} given to {@link HomeNetwork} (cluster.properties). Spring Boot finds
  * this class through {@code META-INF/spring/…AutoConfiguration.imports} and registers the filter.
  */
 @Configuration(proxyBeanMethods = false)
@@ -17,14 +18,20 @@ public class WebGuards {
   public WebGuards() {}
 
   /**
-   * The check on the {@code Host} header.
+   * The check on the {@code Host} header. Making it also tells {@link HomeNetwork} which other
+   * machines count as this one, so that is settled before the first request.
    *
    * @param hosts {@code cluster.web.hosts}: the names the cluster's apps answer to, with commas
    *     between; empty answers everything
+   * @param trusted {@code cluster.web.trusted}: the addresses of other machines whose requests
+   *     count as this machine's own, with commas between; empty for none
    * @return the filter
    */
   @Bean
-  public HostCheck hostCheck(@Value("${cluster.web.hosts:}") final String hosts) {
+  public HostCheck hostCheck(
+      @Value("${cluster.web.hosts:}") final String hosts,
+      @Value("${cluster.web.trusted:}") final String trusted) {
+    HomeNetwork.trust(List.of(trusted.split(",")));
     return new HostCheck(List.of(hosts.split(",")));
   }
 }
