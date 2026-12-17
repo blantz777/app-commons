@@ -80,7 +80,17 @@ class ProofOfWorkTest {
     now.set(now.get().plusSeconds(1));
     assertThat(proof.spend(late)).isFalse();
     // What was answered is forgotten once it would have expired anyway.
+    assertThat(proof.remembered()).isEqualTo(1);
     assertThat(proof.spend(solve(proof.challenge(), 8, true))).isTrue();
+    assertThat(proof.remembered()).isEqualTo(1);
+  }
+
+  @Test
+  void anAnsweredChallengeIsRememberedThroughItsLastSecond() throws Exception {
+    assertThat(proof.spend(solve(proof.challenge(), 8, true))).isTrue();
+    now.set(now.get().plus(Duration.ofMinutes(10)));
+    assertThat(proof.spend(solve(proof.challenge(), 8, true))).isTrue();
+    assertThat(proof.remembered()).isEqualTo(2);
   }
 
   @Test

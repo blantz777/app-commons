@@ -46,12 +46,15 @@ public class DailyBudget {
    * @return false if today's are used up
    */
   public boolean take() {
+    boolean taken = false;
     synchronized (lock) {
-      if (left() <= 0) return false;
-      used++;
-      write();
-      return true;
+      if (left() > 0) {
+        used++;
+        write();
+        taken = true;
+      }
     }
+    return taken;
   }
 
   /**

@@ -217,6 +217,21 @@ class MakersTest {
   }
 
   @Test
+  void onlyAnIdNamesAMakersFile() throws Exception {
+    final Makers makers = makers(10);
+    assertThat(makers.admin()).isFalse();
+    makers.claim(id(1));
+    // A maker's file outside the makers' folder, where a made-up id would point.
+    final Path stray = tmp.resolve("stray.json");
+    Files.copy(tmp.resolve("makers").resolve(id(1) + ".json"), stray);
+    assertThat(makers.own("../stray")).isFalse();
+    makers.forget("../stray");
+    assertThat(stray).exists();
+    who.set(new Visitor("", "", true));
+    assertThat(makers.admin()).isTrue();
+  }
+
+  @Test
   void anotherMachineAtHomeIsAVisitorButNotFromOutside() {
     // Not the owner, and not through the proxy either.
     who.set(new Visitor(BOB, "Bob", false));

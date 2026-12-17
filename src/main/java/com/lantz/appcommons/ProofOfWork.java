@@ -98,6 +98,11 @@ public class ProofOfWork {
     return spent.putIfAbsent(challenge, expires) == null;
   }
 
+  /** How many answered challenges are remembered, so that none is good twice. */
+  int remembered() {
+    return spent.size();
+  }
+
   /** How many zero bits a hash starts with. */
   static int zeroBits(final byte[] hash) {
     int zeros = 0;

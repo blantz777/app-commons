@@ -86,7 +86,12 @@ class DailyBudgetTest {
     assertThat(budget.take()).isTrue();
     assertThat(budget.take()).isFalse();
     // A file with no folder above it to make.
-    assertThat(new DailyBudget(Path.of("demo-day-test-" + System.nanoTime()), 0, clock).take())
-        .isFalse();
+    final Path bare = Path.of("demo-day-test-" + System.nanoTime());
+    try {
+      assertThat(new DailyBudget(bare, 1, clock).take()).isTrue();
+      assertThat(Files.readString(bare)).isEqualTo("2026-12-16 1");
+    } finally {
+      Files.deleteIfExists(bare);
+    }
   }
 }
