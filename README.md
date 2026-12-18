@@ -48,3 +48,7 @@ Not here yet: the pages' shared JavaScript (`escHtml`, the maker key) and the ap
 PMD uses a copy of the apps' ruleset (build-logic's `lantz-pmd-ruleset.xml`), since this is the
 apps' code. Inside `cluster-build` the apps use this source directly; a lone clone of an app takes
 the snapshot from the Forgejo Maven registry.
+
+## Licence
+
+This library is licensed under the GNU Lesser General Public License, version 3 or later (LGPL-3.0-or-later). See [COPYING.LESSER](COPYING.LESSER), which adds to the GNU General Public License in [COPYING](COPYING).
