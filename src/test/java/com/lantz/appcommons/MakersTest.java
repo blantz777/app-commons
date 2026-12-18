@@ -42,6 +42,8 @@ class MakersTest {
     makers.claim(id(1));
     assertThat(makers.may(id(1))).isTrue();
     assertThat(makers.by(id(1))).isEqualTo("Ann");
+    assertThat(makers.keyOf(id(1))).isEqualTo(Makers.hash(ANN));
+    assertThat(makers.keyOf(id(2))).isEmpty();
     // The file holds the key's hash, never the key.
     assertThat(Files.readString(tmp.resolve("makers").resolve(id(1) + ".json")))
         .contains(Makers.hash(ANN))

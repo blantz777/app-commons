@@ -214,6 +214,17 @@ public class Makers {
   }
 
   /**
+   * The hash of the browser key a creation was made with, for the owner's record of who made what
+   * ({@link MakerRecords}); never shown to a visitor.
+   *
+   * @param id the creation's id
+   * @return the hash, or empty for a creation nobody claimed
+   */
+  public String keyOf(final String id) {
+    return find(id).map(Maker::owner).orElse("");
+  }
+
+  /**
    * The name shown beside a creation.
    *
    * @param id the creation's id
