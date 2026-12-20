@@ -179,6 +179,28 @@ class SmallThingsTest {
   }
 
   @Test
+  void theSweepRunsOnceThereAreSweepAtAddressesAndNotBefore() {
+    final AtomicLong now = new AtomicLong(0);
+    final AddressLimiter few = new AddressLimiter(1, Duration.ofSeconds(10), now::get);
+    few.allow("a");
+    now.set(20_000);
+    // Few addresses: the one whose stretch has passed is still remembered.
+    few.allow("b");
+    assertThat(few.remembered()).isEqualTo(2);
+
+    now.set(0);
+    final AddressLimiter many = new AddressLimiter(1, Duration.ofSeconds(10), now::get);
+    for (int n = 0; n < AddressLimiter.SWEEP_AT - 1; n++) many.allow("old-" + n);
+    now.set(5_000);
+    many.allow("recent");
+    assertThat(many.remembered()).isEqualTo(AddressLimiter.SWEEP_AT);
+    // Exactly SWEEP_AT remembered: the next request sweeps away every stretch that has passed.
+    now.set(10_000);
+    many.allow("new");
+    assertThat(many.remembered()).isEqualTo(2);
+  }
+
+  @Test
   void aPictureIsKnownByItsTypeAndItsSizeReadFromTheHeader() throws Exception {
     final ByteArrayOutputStream png = new ByteArrayOutputStream();
     ImageIO.write(new BufferedImage(7, 3, BufferedImage.TYPE_INT_RGB), "png", png);

@@ -65,6 +65,19 @@ class GuardedFetcherTest {
   }
 
   @Test
+  void theNameLookupHandsBackTheHostAsItsCanonicalName() throws Exception {
+    final Class<?> guard = Class.forName("com.lantz.appcommons.GuardedFetcher$Guard");
+    final java.lang.reflect.Constructor<?> constructor = guard.getDeclaredConstructors()[0];
+    constructor.setAccessible(true);
+    final org.apache.hc.client5.http.DnsResolver resolver =
+        (org.apache.hc.client5.http.DnsResolver)
+            constructor.newInstance(
+                (GuardedFetcher.Lookup) host -> new InetAddress[0],
+                (java.util.function.Predicate<InetAddress>) a -> false);
+    assertThat(resolver.resolveCanonicalHostname("example.com")).isEqualTo("example.com");
+  }
+
+  @Test
   void aFileIsDownloadedThroughRedirects() throws Exception {
     web.stubFor(get("/a").willReturn(aResponse().withStatus(302).withHeader("Location", "/b")));
     web.stubFor(

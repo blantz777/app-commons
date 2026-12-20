@@ -118,6 +118,18 @@ class MakersTest {
   }
 
   @Test
+  void aVisitorWithoutAKeyGivesUpNothingEvenOfWhatAnEmptyKeyOwns() throws Exception {
+    final Makers makers = makers(1);
+    // A file whose owner is the hash of no key at all: nobody without a key owns it.
+    Files.createDirectories(tmp.resolve("makers"));
+    Files.writeString(
+        tmp.resolve("makers").resolve(id(1) + ".json"),
+        "{\"owner\":\"" + Makers.hash("") + "\",\"by\":\"\",\"outside\":false}");
+    who.set(new Visitor("", "", false));
+    assertThat(makers.past(List.of(id(1)))).isEmpty();
+  }
+
+  @Test
   void aMakerGivesUpTheirOwnOldestPastTheLimit() {
     final Makers makers = makers(2);
     makers.claim(id(1));

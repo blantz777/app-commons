@@ -62,6 +62,29 @@ class ProofOfWorkTest {
     }
   }
 
+  /** An answer of exactly this many characters that does the work, its number padded with zeros. */
+  private static String solveToLength(final String challenge, final int bits, final int length)
+      throws Exception {
+    for (long n = 0; ; n++) {
+      final String digits = Long.toString(n);
+      final int pad = length - challenge.length() - 1 - digits.length();
+      final String answer = challenge + ":" + "0".repeat(pad) + digits;
+      final byte[] hash =
+          MessageDigest.getInstance("SHA-256").digest(answer.getBytes(StandardCharsets.UTF_8));
+      if (ProofOfWork.zeroBits(hash) >= bits) return answer;
+    }
+  }
+
+  @Test
+  void anAnswerMayBeTwoHundredCharactersButNotOneMore() throws Exception {
+    final String atLimit = solveToLength(proof.challenge(), 8, 200);
+    assertThat(atLimit).hasSize(200);
+    assertThat(proof.spend(atLimit)).isTrue();
+    final String over = solveToLength(proof.challenge(), 8, 201);
+    assertThat(over).hasSize(201);
+    assertThat(proof.spend(over)).isFalse();
+  }
+
   @Test
   void zeroBitsAreCountedFromTheFront() {
     assertThat(ProofOfWork.zeroBits(new byte[] {(byte) 0x80, 0})).isZero();
