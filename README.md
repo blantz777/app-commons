@@ -45,7 +45,7 @@ Not here yet: the pages' shared JavaScript (`escHtml`, the maker key) and the ap
 ./gradlew check                # Spotless, PMD 7.29.0, tests, JaCoCo LINE+BRANCH >= 95%
 ```
 
-PMD uses a copy of the apps' ruleset (build-logic's `lantz-pmd-ruleset.xml`), since this is the
+PMD uses a copy of the apps' ruleset (build-logic's `blantz-pmd-ruleset.xml`), since this is the
 apps' code. Inside `cluster-build` the apps use this source directly; a lone clone of an app takes
 the snapshot from the Forgejo Maven registry.
 

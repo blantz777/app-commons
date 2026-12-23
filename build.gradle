@@ -98,7 +98,7 @@ pmd {
     toolVersion   = '7.29.0'
     consoleOutput = true
     ruleSets      = []                             // must be cleared when using ruleSetFiles
-    // The apps' ruleset (a copy of build-logic's lantz-pmd-ruleset.xml): this is the apps' own code,
+    // The apps' ruleset (a copy of build-logic's blantz-pmd-ruleset.xml): this is the apps' own code,
     // moved here, and the library still builds from a lone clone.
     ruleSetFiles  = files('pmd-ruleset.xml')
 }
