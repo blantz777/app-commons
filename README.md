@@ -1,6 +1,6 @@
 # app-commons
 
-`com.lantz:app-commons` — what the small public apps (Music Maker, Poster Maker, Spot the
+`net.blantz:app-commons` — what the small public apps (Music Maker, Poster Maker, Spot the
 Difference, Word Search, Trivia Quiz, Bible) share, so they stop copying each other (cluster-build#49). Plain
 Java 27; Jackson and SLF4J come with it, the servlet API and Spring Web are the app's own
 (`compileOnly` here: every app is a Spring MVC app). A new app builds on this, not on a copy of
@@ -26,12 +26,12 @@ another app.
 | `Library` | The articles the puzzle and quiz apps draw on, read from Qdrant over REST: `biggestArticles(source, limit)` (the paths with the most chunks), `firstChunks(paths)` and `opening(path, chunks)` (an article's first chunks joined, the shared text once) |
 | `ArticleTitles` | `name(path)`: what an article is about ("Peter Parker" for `marvel-database/Peter Parker (Earth-616).md`), or nothing for a list, a work (an episode, a film, an issue of a comic) or a subpage |
 
-Test helpers come as test fixtures (`com.lantz.appcommons.testing`): `TestNet.LOOPBACK` (bind
+Test helpers come as test fixtures (`net.blantz.appcommons.testing`): `TestNet.LOOPBACK` (bind
 WireMock to 127.0.0.1) and `DirectExecutorService` (jobs run on the calling thread).
 
 ```groovy
-implementation 'com.lantz:app-commons:1.0.0-SNAPSHOT'
-testImplementation testFixtures('com.lantz:app-commons:1.0.0-SNAPSHOT')
+implementation 'net.blantz:app-commons:1.0.0-SNAPSHOT'
+testImplementation testFixtures('net.blantz:app-commons:1.0.0-SNAPSHOT')
 ```
 
 An app makes its own beans from these with its own settings (see `Shared` in Music Maker and
